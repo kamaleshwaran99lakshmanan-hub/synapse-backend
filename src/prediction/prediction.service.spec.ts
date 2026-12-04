@@ -24,6 +24,24 @@ describe('PredictionService', () => {
     });
   });
 
+  it('passes benchmark and other nested fields through untouched', async () => {
+    const data = {
+      ticker: 'TEST',
+      benchmark: {
+        percentile: 72,
+        relative_to_avg: 1.4,
+        base_rate: 0.0418,
+        tier_cutoffs: { Low: 0, Moderate: 0.0156, Elevated: 0.0255, High: 0.0474 },
+        distribution_curve: [{ x: 0.002, y: 2.85 }],
+      },
+    };
+    post.mockReturnValue(of({ data }));
+    const before = JSON.stringify(data);
+    const result = await service.getLayoffPrediction('TEST');
+    expect(result).toBe(data);
+    expect(JSON.stringify(result)).toBe(before);
+  });
+
   it.each([
     [404, 'company_not_found'],
     [422, 'insufficient_price_history'],
