@@ -1,0 +1,67 @@
+name: Daily watchlist sync
+
+on:
+  schedule:
+    - cron: '0 1 * * *' # 01:00 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: daily-watchlist-sync
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BACKEND_URL: ${{ vars.BACKEND_URL || 'https://synapse-backend-x0cv.onrender.com' }}
+      ML_API_URL: ${{ vars.ML_API_URL }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Check configuration
+        run: |
+          [ -n "$ML_API_URL" ] || { echo "::error::Set the ML_API_URL repository variable"; exit 1; }
+          [ -n "$CRON_SECRET" ] || { echo "::error::Set the CRON_SECRET repository secret"; exit 1; }
+
+      - name: Wake Render services
+        run: |
+          # Any non-error answer on the URL counts; retries for up to 90s each.
+          wake() {
+            local deadline=$((SECONDS + 90))
+            until curl -fsS --max-time 30 -o /dev/null "$1"; do
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::$2 did not wake within 90s"
+                return 1
+              fi
+              sleep 5
+            done
+            echo "$2 is awake"
+          }
+          # synapse-ml has no /health route; its root is its liveness check.
+          wake "${ML_API_URL%/}/" synapse-ml
+          wake "${BACKEND_URL%/}/health" synapse-backend
+
+      - name: Refresh watchlist
+        run: |
+          status=0
+          for offset in 0 5 10 15 20 25; do
+            if ! result=$(curl -fsS --max-time 600 -X POST \
+              "${BACKEND_URL%/}/api/cron/refresh-watchlist" \
+              -H "X-Cron-Secret: $CRON_SECRET" \
+              -H 'Content-Type: application/json' \
+              -d "{\"offset\": $offset, \"limit\": 5}"); then
+              echo "::error::Chunk at offset $offset failed"
+              status=1
+              continue
+            fi
+            echo "offset $offset: $result"
+            # One unscorable company is a warning; a whole chunk failing is an error.
+            if [ "$(jq .succeeded <<<"$result")" -eq 0 ]; then
+              echo "::error::No ticker succeeded at offset $offset"
+              status=1
+            elif [ "$(jq .failed <<<"$result")" -gt 0 ]; then
+              echo "::warning::Some tickers failed at offset $offset"
+            fi
+          done
+          exit $status

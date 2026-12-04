@@ -5,7 +5,8 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   
   // Keep your existing API prefix if you have one
-  app.setGlobalPrefix('api'); 
+  // /health stays unprefixed for uptime and wake-up pings.
+  app.setGlobalPrefix('api', { exclude: ['health'] });
 
   // 1. ENABLE CORS: This allows your React app to talk to the backend!
   app.enableCors(); 
