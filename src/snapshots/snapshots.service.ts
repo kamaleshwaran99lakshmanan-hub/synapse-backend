@@ -6,9 +6,11 @@ import { PINNED_TICKERS } from './watchlist';
 
 const TOP = 5;
 
-// Everything except the large payload.
-const SUMMARY = `ticker, company_name, probability_180d, risk_tier,
-  to_char(filing_date, 'YYYY-MM-DD') AS filing_date, search_count, updated_at`;
+// The cached ML response goes along so the dashboard can open a card without a
+// new search, which would also inflate that company's search_count.
+const CARD = `ticker, company_name, probability_180d, risk_tier,
+  to_char(filing_date, 'YYYY-MM-DD') AS filing_date, search_count, updated_at,
+  (payload->'benchmark'->>'relative_to_avg')::float AS relative_to_avg, payload`;
 
 @Injectable()
 export class SnapshotsService {
@@ -56,7 +58,7 @@ export class SnapshotsService {
   async rankings() {
     const select = (orderBy: string, params: unknown[] = []) =>
       this.repository.query(
-        `SELECT ${SUMMARY} FROM company_snapshots ORDER BY ${orderBy} LIMIT ${TOP}`,
+        `SELECT ${CARD} FROM company_snapshots ORDER BY ${orderBy} LIMIT ${TOP}`,
         params,
       );
     const [topSafe, topVolatile, topCompared, [{ lastUpdated }]] =
