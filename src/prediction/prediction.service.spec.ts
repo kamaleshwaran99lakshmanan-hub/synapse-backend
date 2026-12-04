@@ -24,7 +24,7 @@ describe('PredictionService', () => {
     });
   });
 
-  it('passes benchmark and other nested fields through untouched', async () => {
+  it('passes benchmark, history and other nested fields through untouched', async () => {
     const data = {
       ticker: 'TEST',
       benchmark: {
@@ -34,6 +34,15 @@ describe('PredictionService', () => {
         tier_cutoffs: { Low: 0, Moderate: 0.0156, Elevated: 0.0255, High: 0.0474 },
         distribution_curve: [{ x: 0.002, y: 2.85 }],
       },
+      history: [
+        {
+          filing_date: '2026-10-28',
+          quarter: 'Q3 2026',
+          probability_180d: 0.016,
+          risk_tier: 'Moderate',
+          is_current: true,
+        },
+      ],
     };
     post.mockReturnValue(of({ data }));
     const before = JSON.stringify(data);
